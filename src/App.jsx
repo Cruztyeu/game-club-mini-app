@@ -226,20 +226,36 @@ function BackgammonGame({ variant, onToast }) {
         </div>
       </div>
 
-      <div className="board">
-        <div className="home-bar left" />
-        <div className="points">
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <BoardPoint key={index} point={points[index]} index={index} selected={selected} onSelect={selectPoint} />
-          ))}
+      <div className="board-frame">
+        <div className="wood-rail left-rail" />
+        <div className="backgammon-board">
+          <div className="board-row upper-row">
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((index) => (
+              <BoardPoint
+                key={index}
+                point={points[index]}
+                index={index}
+                position="top"
+                selected={selected}
+                onSelect={selectPoint}
+              />
+            ))}
+          </div>
+          <div className="center-bar"><span>BAR</span></div>
+          <div className="board-row lower-row">
+            {[23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12].map((index) => (
+              <BoardPoint
+                key={index}
+                point={points[index]}
+                index={index}
+                position="bottom"
+                selected={selected}
+                onSelect={selectPoint}
+              />
+            ))}
+          </div>
         </div>
-        <div className="middle-bar"><span /></div>
-        <div className="points">
-          {[6, 7, 8, 9, 10, 11].map((index) => (
-            <BoardPoint key={index} point={points[index]} index={index} selected={selected} onSelect={selectPoint} />
-          ))}
-        </div>
-        <div className="home-bar right" />
+        <div className="wood-rail right-rail" />
       </div>
 
       <div className="dice-row">
@@ -259,12 +275,12 @@ function BackgammonGame({ variant, onToast }) {
   )
 }
 
-function BoardPoint({ point, index, selected, onSelect }) {
+function BoardPoint({ point, index, position, selected, onSelect }) {
   const count = point.count
   return (
     <button
       type="button"
-      className={`point ${(index % 2 === 0) ? 'dark' : 'light'} ${selected === index ? 'selected' : ''}`}
+      className={`point ${position} ${(index % 2 === 0) ? 'dark' : 'light'} ${selected === index ? 'selected' : ''}`}
       onClick={() => onSelect(index)}
       aria-label={`Пункт ${index + 1}`}
     >
