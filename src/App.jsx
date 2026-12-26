@@ -229,30 +229,51 @@ function BackgammonGame({ variant, onToast }) {
       <div className="board-frame">
         <div className="wood-rail left-rail" />
         <div className="backgammon-board">
-          <div className="board-row upper-row">
-            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((index) => (
-              <BoardPoint
-                key={index}
-                point={points[index]}
-                index={index}
-                position="top"
-                selected={selected}
-                onSelect={selectPoint}
-              />
-            ))}
+          <div className="board-half left-half">
+            <div className="board-row">
+              {[5, 4, 3, 2, 1, 0].map((index) => (
+                <BoardPoint key={index} point={points[index]} index={index} position="top" selected={selected} onSelect={selectPoint} />
+              ))}
+            </div>
+            <div className="board-row">
+              {[6, 7, 8, 9, 10, 11].map((index) => (
+                <BoardPoint key={index} point={points[index]} index={index} position="bottom" selected={selected} onSelect={selectPoint} />
+              ))}
+            </div>
           </div>
-          <div className="center-bar"><span>BAR</span></div>
-          <div className="board-row lower-row">
-            {[23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12].map((index) => (
-              <BoardPoint
-                key={index}
-                point={points[index]}
-                index={index}
-                position="bottom"
-                selected={selected}
-                onSelect={selectPoint}
-              />
-            ))}
+          <div className="center-bar" aria-label="Драконье граффити">
+            <svg className="dragon-graffiti" viewBox="0 0 64 360" role="img" aria-labelledby="dragon-title">
+              <title id="dragon-title">Драконье граффити</title>
+              <defs>
+                <linearGradient id="dragon-ink" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#b6ff40" />
+                  <stop offset=".48" stopColor="#19d6ca" />
+                  <stop offset="1" stopColor="#ff684d" />
+                </linearGradient>
+              </defs>
+              <path d="M31 344 C10 321 52 306 30 282 C7 258 52 242 30 220 C9 199 52 180 31 157 C12 135 51 115 31 92 C14 72 43 57 34 44" fill="none" stroke="#120f17" strokeWidth="17" strokeLinecap="round" />
+              <path d="M31 344 C10 321 52 306 30 282 C7 258 52 242 30 220 C9 199 52 180 31 157 C12 135 51 115 31 92 C14 72 43 57 34 44" fill="none" stroke="url(#dragon-ink)" strokeWidth="10" strokeLinecap="round" />
+              <path d="M26 318l-12-10 15 3m4-44 13-11-15 4m-3-38-13-10 16 3m3-42 14-10-16 3m-2-41-12-10 15 3" fill="none" stroke="#d7ff70" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M34 46 C21 36 22 20 34 13 C47 17 49 31 40 41 L49 45 L39 48 L34 57 L30 47 L19 45 Z" fill="#19202a" stroke="#e9ff6a" strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M27 21L18 10l13 6m9 4 9-11-2 15" fill="#ff684d" stroke="#19202a" strokeWidth="2" strokeLinejoin="round" />
+              <path d="M30 31l-6-3m14 1 5-4" stroke="#fff1a6" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="29" cy="28" r="2" fill="#ffef67" />
+              <path d="M40 43l11 8-13-2m-5 0-12 8 14-3" fill="none" stroke="#ff684d" strokeWidth="3" strokeLinecap="round" />
+              <path d="M12 89l-5-3m45 71 5-5M8 237l6 1m35 65 7-3" stroke="#ff684d" strokeWidth="3" strokeLinecap="round" />
+              <path d="M18 119l4 2m25 58 4-2m-34 51 4 2m26 57 4-2" stroke="#dcff55" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="board-half right-half">
+            <div className="board-row">
+              {[12, 13, 14, 15, 16, 17].map((index) => (
+                <BoardPoint key={index} point={points[index]} index={index} position="top" selected={selected} onSelect={selectPoint} />
+              ))}
+            </div>
+            <div className="board-row">
+              {[18, 19, 20, 21, 22, 23].map((index) => (
+                <BoardPoint key={index} point={points[index]} index={index} position="bottom" selected={selected} onSelect={selectPoint} />
+              ))}
+            </div>
           </div>
         </div>
         <div className="wood-rail right-rail" />
