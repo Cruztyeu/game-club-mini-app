@@ -1,34 +1,25 @@
 import express from 'express'
-import cors from 'cors'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import me from './api/me.js'
+import rooms from './api/rooms/index.js'
+import joinRoom from './api/rooms/[id]/join.js'
 
 const app = express()
 const port = process.env.PORT || 4173
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
-app.use(cors())
 app.use(express.json())
 
 app.get('/api/health', (_request, response) => {
   response.json({ ok: true, service: 'game-club' })
 })
 
-app.get('/api/profile', (_request, response) => {
-  response.json({
-    id: 'telegram-user',
-    name: 'Игрок',
-    balance: 0,
-    rating: 1240,
-  })
-})
-
-app.get('/api/games', (_request, response) => {
-  response.json([
-    { id: 'backgammon-long', title: 'Длинные нарды', online: true },
-    { id: 'backgammon-short', title: 'Короткие нарды', online: true },
-    { id: 'durak', title: 'Дурак', online: true },
-  ])
+app.get('/api/me', me)
+app.all('/api/rooms', rooms)
+app.post('/api/rooms/:id/join', (request, response) => {
+  request.query = { ...request.query, id: request.params.id }
+  return joinRoom(request, response)
 })
 
 app.use(express.static(path.join(rootDir, 'dist')))

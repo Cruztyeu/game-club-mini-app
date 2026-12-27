@@ -28,10 +28,57 @@ const games = [
   },
 ]
 
+function formatCoins(value = 0) {
+  return new Intl.NumberFormat('ru-RU').format(value)
+}
+
+function mapRoom(room) {
+  return {
+    id: room.id,
+    gameType: room.game_type,
+    stake: room.stake,
+    hostId: room.host_id,
+    hostUsername: room.host_username,
+    hostFirstName: room.host_first_name,
+    hostPhotoUrl: room.host_photo_url,
+    guestId: room.guest_id,
+    guestUsername: room.guest_username,
+    guestFirstName: room.guest_first_name,
+    guestPhotoUrl: room.guest_photo_url,
+    status: room.status,
+    createdAt: room.created_at,
+  }
+}
+
+async function telegramApi(path, initData, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-telegram-init-data': initData,
+      ...options.headers,
+    },
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error || 'Не удалось выполнить запрос.')
+  return result
+}
+
 function App() {
   const [activeGame, setActiveGame] = useState(null)
   const [showProfile, setShowProfile] = useState(false)
-  const [balance] = useState(0)
+  const [profile, setProfile] = useState(null)
+  const [initData] = useState(() => window.Telegram?.WebApp?.initData ?? '')
+  const [rooms, setRooms] = useState([])
+  const [currentRoom, setCurrentRoom] = useState(null)
+  const [currentRoomId, setCurrentRoomId] = useState(null)
+  const [showCreateRoom, setShowCreateRoom] = useState(false)
+  const [selectedGameType, setSelectedGameType] = useState(games[0].id)
+  const [stakeInput, setStakeInput] = useState('100')
+  const [authLoading, setAuthLoading] = useState(true)
+  const [authError, setAuthError] = useState('')
+  const [roomError, setRoomError] = useState('')
+  const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
 
   useEffect(() => {
@@ -45,6 +92,77 @@ function App() {
   }, [])
 
   useEffect(() => {
+    let active = true
+    async function loadProfile() {
+      if (!initData) {
+        setAuthError('Откройте мини-приложение из Telegram, чтобы войти и видеть общие комнаты.')
+        setAuthLoading(false)
+        return
+      }
+
+      try {
+        const player = await telegramApi('/api/me', initData)
+        if (active) {
+          setProfile(player)
+          setAuthError('')
+        }
+      } catch (error) {
+        if (active) setAuthError(error.message)
+      } finally {
+        if (active) setAuthLoading(false)
+      }
+    }
+
+    void loadProfile()
+    return () => { active = false }
+  }, [initData])
+
+  useEffect(() => {
+    if (!profile || !initData) return undefined
+    let active = true
+    const refreshRooms = async () => {
+      if (document.visibilityState === 'hidden') return
+      try {
+        const result = await telegramApi('/api/rooms', initData)
+        if (active) {
+          setRooms(result.rooms.map(mapRoom))
+          setRoomError('')
+        }
+      } catch (error) {
+        if (active) setRoomError(error.message)
+      }
+    }
+
+    void refreshRooms()
+    const interval = window.setInterval(refreshRooms, 5000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [profile, initData])
+
+  useEffect(() => {
+    if (!profile || !initData || !currentRoomId) return undefined
+    let active = true
+    const refreshCurrentRoom = async () => {
+      if (document.visibilityState === 'hidden') return
+      try {
+        const current = await telegramApi(`/api/rooms?id=${encodeURIComponent(currentRoomId)}`, initData)
+        if (active) setCurrentRoom(mapRoom(current.room))
+      } catch (error) {
+        if (active) setRoomError(error.message)
+      }
+    }
+
+    void refreshCurrentRoom()
+    const interval = window.setInterval(refreshCurrentRoom, 3000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [profile, initData, currentRoomId])
+
+  useEffect(() => {
     if (!toast) return
     const timeout = window.setTimeout(() => setToast(''), 1800)
     return () => window.clearTimeout(timeout)
@@ -54,11 +172,91 @@ function App() {
     setActiveGame(game)
   }
 
+  const createRoom = async (event) => {
+    event.preventDefault()
+    if (!profile || busy) return
+    setBusy(true)
+    setRoomError('')
+    try {
+      const { room } = await telegramApi('/api/rooms', initData, {
+        method: 'POST',
+        body: JSON.stringify({ gameType: selectedGameType, stake: Number(stakeInput) }),
+      })
+      setCurrentRoom(mapRoom(room))
+      setCurrentRoomId(room.id)
+      setShowCreateRoom(false)
+    } catch (error) {
+      setRoomError(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const joinRoom = async (room) => {
+    if (!profile) {
+      setRoomError('Войдите через Telegram, чтобы подключиться к комнате.')
+      return
+    }
+    if (room.hostId === profile.telegramId || room.guestId === profile.telegramId) {
+      setCurrentRoom(room)
+      setCurrentRoomId(room.id)
+      return
+    }
+    if (busy) return
+
+    setBusy(true)
+    setRoomError('')
+    try {
+      const result = await telegramApi(`/api/rooms/${room.id}/join`, initData, {
+        method: 'POST',
+      })
+      setCurrentRoom(mapRoom(result.room))
+      setCurrentRoomId(result.room.id)
+    } catch (error) {
+      setRoomError(error.message)
+      const latest = await telegramApi('/api/rooms', initData).catch(() => null)
+      if (latest) setRooms(latest.rooms.map(mapRoom))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cancelRoom = async () => {
+    if (!currentRoom || currentRoom.hostId !== profile?.telegramId || busy) return
+    setBusy(true)
+    setRoomError('')
+    try {
+      await telegramApi(`/api/rooms?id=${encodeURIComponent(currentRoom.id)}`, initData, {
+        method: 'DELETE',
+      })
+      setRooms((existing) => existing.filter((room) => room.id !== currentRoom.id))
+      setCurrentRoom(null)
+      setCurrentRoomId(null)
+    } catch (error) {
+      setRoomError(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const getRoomGame = (id) => games.find((game) => game.id === id) ?? games[0]
+
   return (
     <main className="app-shell">
       {toast && <div className="toast">{toast}</div>}
 
-      {activeGame ? (
+      {currentRoom ? (
+        <OnlineRoom
+          room={currentRoom}
+          profile={profile}
+          onBack={() => {
+            setCurrentRoom(null)
+            setCurrentRoomId(null)
+          }}
+          onCancel={() => void cancelRoom()}
+          game={getRoomGame(currentRoom.gameType)}
+        />
+      ) : activeGame ? (
         <GameRoom
           game={activeGame}
           onBack={() => {
@@ -68,7 +266,7 @@ function App() {
           onToast={setToast}
         />
       ) : showProfile ? (
-        <ProfilePage onBack={() => setShowProfile(false)} />
+        <ProfilePage profile={profile} onBack={() => setShowProfile(false)} />
       ) : (
         <>
           <header className="topbar">
@@ -78,17 +276,84 @@ function App() {
             </div>
             <button className="profile" type="button" onClick={() => setShowProfile(true)}>
               <span className="coins">◆</span>
-              <strong>{balance}</strong>
-              <span className="avatar">А</span>
+              <strong>{profile ? formatCoins(profile.balance) : '—'}</strong>
+              <TelegramAvatar url={profile?.photoUrl} name={profile?.firstName ?? '?'} />
             </button>
           </header>
+
+          {!profile && (
+            <div className={`auth-banner ${authLoading ? 'loading' : ''}`} role="status">
+              <span>{authLoading ? '…' : 'ⓘ'}</span>
+              {authLoading ? 'Проверяем профиль Telegram…' : authError}
+            </div>
+          )}
 
           <section className="hero">
             <div>
               <p className="eyebrow">СЕГОДНЯ ДОСТУПНО</p>
               <h1>Выберите игру</h1>
             </div>
-            <div className="online-badge"><span /> 128 онлайн</div>
+            <div className="online-badge"><span /> {rooms.length} комнат</div>
+          </section>
+
+          <section className="lobby-section">
+            <div className="lobby-heading">
+              <div><span className="section-kicker">ИГРАЙТЕ ДРУГ С ДРУГОМ</span><h2>Открытые комнаты</h2></div>
+              <button
+                type="button"
+                className="create-room-button"
+                onClick={() => {
+                  setRoomError('')
+                  setShowCreateRoom(true)
+                }}
+                disabled={!profile}
+              >
+                <span>＋</span> Создать
+              </button>
+            </div>
+            {roomError && <p className="room-error" role="alert">{roomError}</p>}
+            {rooms.length ? (
+              <div className="room-list">
+                {rooms.map((room) => {
+                  const game = getRoomGame(room.gameType)
+                  const ownRoom = room.hostId === profile?.telegramId
+                  return (
+                    <article className="open-room-card" key={room.id}>
+                      <div className={`room-game-icon ${game.accent}`}>{game.icon}</div>
+                        <div className="open-room-info">
+                          <strong>{game.title}</strong>
+                          <span>
+                            {room.status === 'playing'
+                              ? 'Соперник подключён'
+                              : ownRoom
+                                ? 'Ваша комната'
+                                : `Игрок: ${room.hostUsername ? `@${room.hostUsername}` : room.hostFirstName}`}
+                          </span>
+                        </div>
+                      <div className="room-stake">
+                        <strong>{formatCoins(room.stake)} <i>◆</i></strong>
+                        <span>игровые монеты</span>
+                      </div>
+                      <button
+                        type="button"
+                        className={ownRoom || room.status === 'playing' ? 'room-open-button' : 'room-join-button'}
+                        disabled={!profile || busy}
+                        onClick={() => void joinRoom(room)}
+                      >
+                        {ownRoom || room.status === 'playing' ? 'Открыть' : busy ? '…' : 'Играть'}
+                      </button>
+                    </article>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="empty-rooms">
+                <span className="empty-room-icon">♟</span>
+                <strong>{profile ? 'Пока нет открытых комнат' : 'Войдите, чтобы увидеть комнаты'}</strong>
+                <p>{profile ? 'Создайте первую комнату и выберите ставку в игровых монетах.' : 'Профиль подтверждается через Telegram.'}</p>
+              </div>
+            )}
+            <p className="virtual-currency-note">Ставки — виртуальные игровые монеты. Денежные переводы и выплаты не подключены.</p>
           </section>
 
           <section className="game-grid" aria-label="Доступные игры">
@@ -112,34 +377,81 @@ function App() {
 
           <section className="stats">
             <div>
-              <span>Игр сегодня</span>
-              <strong>12</strong>
+              <span>Сыграно</span>
+              <strong>{profile?.gamesPlayed ?? '—'}</strong>
             </div>
             <div>
               <span>Побед</span>
-              <strong>8</strong>
+              <strong>{profile?.wins ?? '—'}</strong>
             </div>
             <div>
-              <span>Рейтинг</span>
-              <strong>1 240</strong>
+              <span>Баланс ◆</span>
+              <strong>{profile ? formatCoins(profile.balance) : '—'}</strong>
             </div>
           </section>
         </>
+      )}
+      {showCreateRoom && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShowCreateRoom(false)
+        }}>
+          <form className="create-room-modal" onSubmit={createRoom}>
+            <div className="modal-heading">
+              <div><span className="section-kicker">НОВАЯ ПАРТИЯ</span><h2>Создать комнату</h2></div>
+              <button type="button" className="modal-close" onClick={() => setShowCreateRoom(false)} aria-label="Закрыть">×</button>
+            </div>
+            <label className="form-field">
+              <span>Игра</span>
+              <select value={selectedGameType} onChange={(event) => setSelectedGameType(event.target.value)}>
+                {games.map((game) => <option key={game.id} value={game.id}>{game.title}</option>)}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Ставка · игровые монеты</span>
+              <input
+                type="number"
+                min="10"
+                max="1000000"
+                step="10"
+                value={stakeInput}
+                onChange={(event) => setStakeInput(event.target.value)}
+                required
+              />
+            </label>
+            <p className="modal-currency-note">Это виртуальные очки внутри игры; денежных ставок и выплат пока нет.</p>
+            {roomError && <p className="room-error" role="alert">{roomError}</p>}
+            <button type="submit" className="primary-button" disabled={busy || !profile}>
+              {busy ? 'Создаём комнату…' : 'Опубликовать комнату'}
+            </button>
+          </form>
+        </div>
       )}
     </main>
   )
 }
 
-function ProfilePage({ onBack }) {
-  const weeklyResults = [
-    { day: 'ПН', value: 34 },
-    { day: 'ВТ', value: 54 },
-    { day: 'СР', value: 27 },
-    { day: 'ЧТ', value: 72 },
-    { day: 'ПТ', value: 43 },
-    { day: 'СБ', value: 88 },
-    { day: 'ВС', value: 62 },
-  ]
+function TelegramAvatar({ url, name, large = false }) {
+  const initials = name?.trim()?.[0]?.toLocaleUpperCase('ru-RU') ?? '?'
+  return (
+    <span className={large ? 'profile-avatar-large' : 'avatar'}>
+      {url ? <img src={url} alt="" referrerPolicy="no-referrer" /> : initials}
+      {large && <span className="online-indicator" />}
+    </span>
+  )
+}
+
+function ProfilePage({ profile, onBack }) {
+  const gamesPlayed = profile?.gamesPlayed ?? 0
+  const wins = profile?.wins ?? 0
+  const losses = profile?.losses ?? 0
+  const totalWon = profile?.totalWon ?? 0
+  const totalLost = profile?.totalLost ?? 0
+  const winRate = gamesPlayed ? Math.round((wins / gamesPlayed) * 100) : 0
+  const name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')
+  const joined = profile?.createdAt
+    ? new Date(profile.createdAt).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
+    : 'сейчас'
+  const net = totalWon - totalLost
 
   return (
     <section className="profile-page">
@@ -148,119 +460,124 @@ function ProfilePage({ onBack }) {
         <h1>Профиль</h1>
         <span className="profile-settings" aria-hidden="true">•••</span>
       </header>
-
       <div className="profile-identity">
-        <div className="profile-avatar-large">
-          И
-          <span className="online-indicator" />
-        </div>
+        <TelegramAvatar url={profile?.photoUrl} name={name || profile?.username} large />
         <div className="identity-copy">
-          <span className="demo-label">ДЕМО-ПРОФИЛЬ</span>
-          <h2>Игрок клуба</h2>
-          <p>@gameplayer <span>·</span> В клубе с декабря 2026</p>
+          <span className="demo-label">ИГРОК GAME CLUB</span>
+          <h2>{name || 'Игрок Telegram'}</h2>
+          <p>{profile?.username ? `@${profile.username}` : 'Имя из профиля Telegram'} <span>·</span> В клубе с {joined}</p>
         </div>
-        <div className="level-chip"><span>УРОВЕНЬ</span><strong>12</strong></div>
+        <div className="level-chip"><span>УРОВЕНЬ</span><strong>{Math.max(1, Math.floor(wins / 5) + 1)}</strong></div>
       </div>
-
       <div className="profile-note">
         <span className="note-icon">i</span>
-        Статистика показана для примера. Монеты игровые, не реальные деньги.
+        Баланс и ставки — виртуальные игровые монеты. Пополнения и денежные выплаты не подключены.
       </div>
-
       <section className="profile-section">
         <div className="section-heading">
           <div><span className="section-kicker">ВАШ ПРОГРЕСС</span><h2>Статистика игры</h2></div>
           <span className="period-chip">За всё время⌄</span>
         </div>
         <div className="profile-stat-grid">
-          <div className="profile-stat-card">
-            <span className="stat-icon purple">♟</span>
-            <span className="stat-caption">Сыграно партий</span>
-            <strong>46</strong>
-            <small>в трёх режимах</small>
-          </div>
-          <div className="profile-stat-card">
-            <span className="stat-icon green">↗</span>
-            <span className="stat-caption">Победы</span>
-            <strong>29</strong>
-            <small>63% побед</small>
-          </div>
-          <div className="profile-stat-card">
-            <span className="stat-icon coral">↘</span>
-            <span className="stat-caption">Поражения</span>
-            <strong>17</strong>
-            <small>37% партий</small>
-          </div>
-          <div className="profile-stat-card">
-            <span className="stat-icon gold">◆</span>
-            <span className="stat-caption">Рейтинг</span>
-            <strong>1 240</strong>
-            <small className="stat-up">↑ 86 за месяц</small>
-          </div>
+          <div className="profile-stat-card"><span className="stat-icon purple">♟</span><span className="stat-caption">Сыграно партий</span><strong>{formatCoins(gamesPlayed)}</strong><small>завершённые партии</small></div>
+          <div className="profile-stat-card"><span className="stat-icon green">↗</span><span className="stat-caption">Победы</span><strong>{formatCoins(wins)}</strong><small>{winRate}% от партий</small></div>
+          <div className="profile-stat-card"><span className="stat-icon coral">↘</span><span className="stat-caption">Поражения</span><strong>{formatCoins(losses)}</strong><small>завершённые партии</small></div>
+          <div className="profile-stat-card"><span className="stat-icon gold">◆</span><span className="stat-caption">Баланс</span><strong>{formatCoins(profile?.balance ?? 0)}</strong><small>игровые монеты</small></div>
         </div>
       </section>
-
       <section className="earnings-card">
-        <div className="earnings-topline">
-          <div>
-            <span className="section-kicker">ИГРОВОЙ БАЛАНС</span>
-            <h2>Монеты</h2>
-          </div>
-          <div className="coin-emblem">◆</div>
-        </div>
-        <div className="net-amount"><strong>+9 250</strong><span>◆</span></div>
-        <p className="net-caption">чистый итог за всё время</p>
+        <div className="earnings-topline"><div><span className="section-kicker">ИГРОВОЙ БАЛАНС</span><h2>Монеты</h2></div><div className="coin-emblem">◆</div></div>
+        <div className="net-amount"><strong>{net > 0 ? '+' : ''}{formatCoins(net)}</strong><span>◆</span></div>
+        <p className="net-caption">чистый итог по завершённым играм</p>
         <div className="earnings-breakdown">
-          <div className="earning-item">
-            <span className="earning-mark earned">↗</span>
-            <div><small>Выиграно</small><strong>18 450 <i>◆</i></strong></div>
-          </div>
+          <div className="earning-item"><span className="earning-mark earned">↗</span><div><small>Выиграно</small><strong>{formatCoins(totalWon)} <i>◆</i></strong></div></div>
           <div className="earning-divider" />
-          <div className="earning-item">
-            <span className="earning-mark lost">↘</span>
-            <div><small>Проиграно</small><strong>9 200 <i>◆</i></strong></div>
-          </div>
+          <div className="earning-item"><span className="earning-mark lost">↘</span><div><small>Проиграно</small><strong>{formatCoins(totalLost)} <i>◆</i></strong></div></div>
         </div>
-        <div className="weekly-chart">
-          <div className="chart-title"><strong>Активность</strong><span>Последние 7 дней</span></div>
-          <div className="chart-bars">
-            {weeklyResults.map((item) => (
-              <div className="chart-column" key={item.day}>
-                <div className="chart-track">
-                  <span style={{ height: `${item.value}%` }} />
-                </div>
-                <small>{item.day}</small>
-              </div>
-            ))}
-          </div>
+        <div className="profile-empty-activity">
+          {gamesPlayed ? 'История активности будет доступна после подключения завершения партий.' : 'Сыграйте первую партию — здесь появится ваша активность.'}
         </div>
       </section>
-
       <section className="profile-section game-breakdown">
         <div className="section-heading">
-          <div><span className="section-kicker">ЛЮБИМЫЕ РЕЖИМЫ</span><h2>По играм</h2></div>
-          <span className="all-games">46 партий</span>
+          <div><span className="section-kicker">РЕЖИМЫ</span><h2>По играм</h2></div>
+          <span className="all-games">{formatCoins(gamesPlayed)} партий</span>
         </div>
         <div className="game-performance-list">
-          <div className="game-performance">
-            <span className="performance-icon backgammon-icon">🎲</span>
-            <div className="performance-main"><strong>Длинные нарды</strong><small>18 партий · 12 побед</small></div>
-            <div className="performance-result"><strong>+4 600 <i>◆</i></strong><small>67% побед</small></div>
-          </div>
-          <div className="game-performance">
-            <span className="performance-icon short-icon">♟</span>
-            <div className="performance-main"><strong>Короткие нарды</strong><small>15 партий · 9 побед</small></div>
-            <div className="performance-result"><strong>+3 150 <i>◆</i></strong><small>60% побед</small></div>
-          </div>
-          <div className="game-performance">
-            <span className="performance-icon durak-icon">♥</span>
-            <div className="performance-main"><strong>Дурак</strong><small>13 партий · 8 побед</small></div>
-            <div className="performance-result"><strong>+1 500 <i>◆</i></strong><small>62% побед</small></div>
-          </div>
+          {games.map((game) => (
+            <div className="game-performance" key={game.id}>
+              <span className={`performance-icon ${game.id === 'durak' ? 'durak-icon' : game.id === 'backgammon-short' ? 'short-icon' : 'backgammon-icon'}`}>{game.icon}</span>
+              <div className="performance-main"><strong>{game.title}</strong><small>Статистика появится после завершённых партий</small></div>
+            </div>
+          ))}
         </div>
       </section>
+      <div className="profile-footnote">Профиль и аватар загружены и проверены через Telegram.</div>
+    </section>
+  )
+}
 
-      <div className="profile-footnote">Данные профиля будут сохраняться после подключения аккаунта.</div>
+function OnlineRoom({ room, profile, game, onBack, onCancel }) {
+  const ownRoom = room.hostId === profile?.telegramId
+  const opponentName = ownRoom
+    ? room.guestFirstName || (room.guestUsername ? `@${room.guestUsername}` : null)
+    : room.hostFirstName || (room.hostUsername ? `@${room.hostUsername}` : null)
+  const opponentPhoto = ownRoom ? room.guestPhotoUrl : room.hostPhotoUrl
+
+  return (
+    <section className="online-room">
+      <header className="profile-page-header">
+        <button className="back-button" type="button" onClick={onBack} aria-label="Назад">‹</button>
+        <h1>Игровая комната</h1>
+        <span className="room-live-pill"><i />{room.status === 'playing' ? '2 игрока' : 'ОЖИДАНИЕ'}</span>
+      </header>
+      <div className={`online-room-banner ${game.accent}`}>
+        <span className="online-room-game-icon">{game.icon}</span>
+        <div><span className="section-kicker">ОТКРЫТАЯ ПАРТИЯ</span><h2>{game.title}</h2></div>
+      </div>
+      <div className="online-players">
+        <div className="online-player">
+          <TelegramAvatar url={room.hostPhotoUrl} name={room.hostFirstName} />
+          <strong>{ownRoom ? 'Вы' : room.hostFirstName}</strong>
+          {room.hostUsername && <span>@{room.hostUsername}</span>}
+          <small>Создатель</small>
+        </div>
+        <div className="versus-mark">VS</div>
+        <div className={`online-player ${!opponentName ? 'waiting-player' : ''}`}>
+          {opponentName ? (
+            <>
+              <TelegramAvatar url={opponentPhoto} name={opponentName} />
+              <strong>{ownRoom ? opponentName : 'Вы'}</strong>
+              {ownRoom ? room.guestUsername && <span>@{room.guestUsername}</span> : null}
+              <small>Соперник</small>
+            </>
+          ) : (
+            <>
+              <span className="waiting-player-icon">?</span>
+              <strong>Ищем соперника</strong>
+              <small>Комната видна всем</small>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="room-stake-panel">
+        <span>Ставка комнаты</span>
+        <strong>{formatCoins(room.stake)} <i>◆</i></strong>
+        <small>Виртуальные игровые монеты — без денежных переводов и выплат.</small>
+      </div>
+      <div className="room-status-panel">
+        <span className={`room-status-dot ${room.status === 'playing' ? 'connected' : ''}`} />
+        <div>
+          <strong>{room.status === 'playing' ? 'Соперник подключился' : 'Ожидаем второго игрока'}</strong>
+          <p>{room.status === 'playing'
+            ? 'Подключение игроков работает. Игровые ходы и расчёт результата ещё не реализованы.'
+            : 'Комната обновляется автоматически. Когда игрок подключится, он появится здесь.'}</p>
+        </div>
+      </div>
+      <button className="secondary-button room-back-button" type="button" onClick={onBack}>Вернуться к комнатам</button>
+      {ownRoom && room.status === 'waiting' && (
+        <button className="cancel-room-button" type="button" onClick={onCancel}>Закрыть комнату</button>
+      )}
     </section>
   )
 }
