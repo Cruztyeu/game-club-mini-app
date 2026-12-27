@@ -30,6 +30,7 @@ const games = [
 
 function App() {
   const [activeGame, setActiveGame] = useState(null)
+  const [showProfile, setShowProfile] = useState(false)
   const [balance] = useState(0)
   const [toast, setToast] = useState('')
 
@@ -60,9 +61,14 @@ function App() {
       {activeGame ? (
         <GameRoom
           game={activeGame}
-          onBack={() => setActiveGame(null)}
+          onBack={() => {
+            setActiveGame(null)
+            setShowProfile(false)
+          }}
           onToast={setToast}
         />
+      ) : showProfile ? (
+        <ProfilePage onBack={() => setShowProfile(false)} />
       ) : (
         <>
           <header className="topbar">
@@ -70,7 +76,7 @@ function App() {
               <div className="brand-mark">ИГ</div>
               <span>Game Club</span>
             </div>
-            <button className="profile" type="button" onClick={() => setToast('Профиль пока в разработке')}>
+            <button className="profile" type="button" onClick={() => setShowProfile(true)}>
               <span className="coins">◆</span>
               <strong>{balance}</strong>
               <span className="avatar">А</span>
@@ -121,6 +127,141 @@ function App() {
         </>
       )}
     </main>
+  )
+}
+
+function ProfilePage({ onBack }) {
+  const weeklyResults = [
+    { day: 'ПН', value: 34 },
+    { day: 'ВТ', value: 54 },
+    { day: 'СР', value: 27 },
+    { day: 'ЧТ', value: 72 },
+    { day: 'ПТ', value: 43 },
+    { day: 'СБ', value: 88 },
+    { day: 'ВС', value: 62 },
+  ]
+
+  return (
+    <section className="profile-page">
+      <header className="profile-page-header">
+        <button className="back-button" type="button" onClick={onBack} aria-label="Назад">‹</button>
+        <h1>Профиль</h1>
+        <span className="profile-settings" aria-hidden="true">•••</span>
+      </header>
+
+      <div className="profile-identity">
+        <div className="profile-avatar-large">
+          И
+          <span className="online-indicator" />
+        </div>
+        <div className="identity-copy">
+          <span className="demo-label">ДЕМО-ПРОФИЛЬ</span>
+          <h2>Игрок клуба</h2>
+          <p>@gameplayer <span>·</span> В клубе с декабря 2026</p>
+        </div>
+        <div className="level-chip"><span>УРОВЕНЬ</span><strong>12</strong></div>
+      </div>
+
+      <div className="profile-note">
+        <span className="note-icon">i</span>
+        Статистика показана для примера. Монеты игровые, не реальные деньги.
+      </div>
+
+      <section className="profile-section">
+        <div className="section-heading">
+          <div><span className="section-kicker">ВАШ ПРОГРЕСС</span><h2>Статистика игры</h2></div>
+          <span className="period-chip">За всё время⌄</span>
+        </div>
+        <div className="profile-stat-grid">
+          <div className="profile-stat-card">
+            <span className="stat-icon purple">♟</span>
+            <span className="stat-caption">Сыграно партий</span>
+            <strong>46</strong>
+            <small>в трёх режимах</small>
+          </div>
+          <div className="profile-stat-card">
+            <span className="stat-icon green">↗</span>
+            <span className="stat-caption">Победы</span>
+            <strong>29</strong>
+            <small>63% побед</small>
+          </div>
+          <div className="profile-stat-card">
+            <span className="stat-icon coral">↘</span>
+            <span className="stat-caption">Поражения</span>
+            <strong>17</strong>
+            <small>37% партий</small>
+          </div>
+          <div className="profile-stat-card">
+            <span className="stat-icon gold">◆</span>
+            <span className="stat-caption">Рейтинг</span>
+            <strong>1 240</strong>
+            <small className="stat-up">↑ 86 за месяц</small>
+          </div>
+        </div>
+      </section>
+
+      <section className="earnings-card">
+        <div className="earnings-topline">
+          <div>
+            <span className="section-kicker">ИГРОВОЙ БАЛАНС</span>
+            <h2>Монеты</h2>
+          </div>
+          <div className="coin-emblem">◆</div>
+        </div>
+        <div className="net-amount"><strong>+9 250</strong><span>◆</span></div>
+        <p className="net-caption">чистый итог за всё время</p>
+        <div className="earnings-breakdown">
+          <div className="earning-item">
+            <span className="earning-mark earned">↗</span>
+            <div><small>Выиграно</small><strong>18 450 <i>◆</i></strong></div>
+          </div>
+          <div className="earning-divider" />
+          <div className="earning-item">
+            <span className="earning-mark lost">↘</span>
+            <div><small>Проиграно</small><strong>9 200 <i>◆</i></strong></div>
+          </div>
+        </div>
+        <div className="weekly-chart">
+          <div className="chart-title"><strong>Активность</strong><span>Последние 7 дней</span></div>
+          <div className="chart-bars">
+            {weeklyResults.map((item) => (
+              <div className="chart-column" key={item.day}>
+                <div className="chart-track">
+                  <span style={{ height: `${item.value}%` }} />
+                </div>
+                <small>{item.day}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="profile-section game-breakdown">
+        <div className="section-heading">
+          <div><span className="section-kicker">ЛЮБИМЫЕ РЕЖИМЫ</span><h2>По играм</h2></div>
+          <span className="all-games">46 партий</span>
+        </div>
+        <div className="game-performance-list">
+          <div className="game-performance">
+            <span className="performance-icon backgammon-icon">🎲</span>
+            <div className="performance-main"><strong>Длинные нарды</strong><small>18 партий · 12 побед</small></div>
+            <div className="performance-result"><strong>+4 600 <i>◆</i></strong><small>67% побед</small></div>
+          </div>
+          <div className="game-performance">
+            <span className="performance-icon short-icon">♟</span>
+            <div className="performance-main"><strong>Короткие нарды</strong><small>15 партий · 9 побед</small></div>
+            <div className="performance-result"><strong>+3 150 <i>◆</i></strong><small>60% побед</small></div>
+          </div>
+          <div className="game-performance">
+            <span className="performance-icon durak-icon">♥</span>
+            <div className="performance-main"><strong>Дурак</strong><small>13 партий · 8 побед</small></div>
+            <div className="performance-result"><strong>+1 500 <i>◆</i></strong><small>62% побед</small></div>
+          </div>
+        </div>
+      </section>
+
+      <div className="profile-footnote">Данные профиля будут сохраняться после подключения аккаунта.</div>
+    </section>
   )
 }
 
@@ -241,28 +382,7 @@ function BackgammonGame({ variant, onToast }) {
               ))}
             </div>
           </div>
-          <div className="center-bar" aria-label="Драконье граффити">
-            <svg className="dragon-graffiti" viewBox="0 0 64 360" role="img" aria-labelledby="dragon-title">
-              <title id="dragon-title">Драконье граффити</title>
-              <defs>
-                <linearGradient id="dragon-ink" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#b6ff40" />
-                  <stop offset=".48" stopColor="#19d6ca" />
-                  <stop offset="1" stopColor="#ff684d" />
-                </linearGradient>
-              </defs>
-              <path d="M31 344 C10 321 52 306 30 282 C7 258 52 242 30 220 C9 199 52 180 31 157 C12 135 51 115 31 92 C14 72 43 57 34 44" fill="none" stroke="#120f17" strokeWidth="17" strokeLinecap="round" />
-              <path d="M31 344 C10 321 52 306 30 282 C7 258 52 242 30 220 C9 199 52 180 31 157 C12 135 51 115 31 92 C14 72 43 57 34 44" fill="none" stroke="url(#dragon-ink)" strokeWidth="10" strokeLinecap="round" />
-              <path d="M26 318l-12-10 15 3m4-44 13-11-15 4m-3-38-13-10 16 3m3-42 14-10-16 3m-2-41-12-10 15 3" fill="none" stroke="#d7ff70" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M34 46 C21 36 22 20 34 13 C47 17 49 31 40 41 L49 45 L39 48 L34 57 L30 47 L19 45 Z" fill="#19202a" stroke="#e9ff6a" strokeWidth="2.5" strokeLinejoin="round" />
-              <path d="M27 21L18 10l13 6m9 4 9-11-2 15" fill="#ff684d" stroke="#19202a" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M30 31l-6-3m14 1 5-4" stroke="#fff1a6" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="29" cy="28" r="2" fill="#ffef67" />
-              <path d="M40 43l11 8-13-2m-5 0-12 8 14-3" fill="none" stroke="#ff684d" strokeWidth="3" strokeLinecap="round" />
-              <path d="M12 89l-5-3m45 71 5-5M8 237l6 1m35 65 7-3" stroke="#ff684d" strokeWidth="3" strokeLinecap="round" />
-              <path d="M18 119l4 2m25 58 4-2m-34 51 4 2m26 57 4-2" stroke="#dcff55" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </div>
+          <div className="center-bar" aria-hidden="true" />
           <div className="board-half right-half">
             <div className="board-row">
               {[12, 13, 14, 15, 16, 17].map((index) => (
